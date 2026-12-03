@@ -133,6 +133,16 @@ async function setupNotif(on){
 }
 if(NATIVE){CapApp.addListener('backButton',()=>{if(!$('#sheet').hidden){closeSheet();return}const home=NAV[UI.mode][0][0];if(UI.view!==home){location.hash=home;return}CapApp.exitApp()})}
 
+/* ---------- web app: install + offline ---------- */
+let deferredInstall=null;
+const STANDALONE=()=>(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+const IOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+if(!NATIVE&&BE.hasAuth&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{})});
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;schedule()});
+addEventListener('appinstalled',()=>{deferredInstall=null;toast('Uygulama ana ekrana eklendi');schedule()});
+const canInstall=()=>BE.hasAuth&&!NATIVE&&!STANDALONE()&&(!!deferredInstall||IOS);
+function installCard(){if(!canInstall()||LS.g('instHide',false))return '';return '<div class="card span2" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+LOGO.replace('class="logo"','class="logo" style="width:48px;height:48px"')+'<div style="flex:1;min-width:12em"><b>Telefona uygulama olarak yükle</b><p class="sm mut">Ana ekranda elif simgesiyle açılır, internet yokken de çalışır.</p></div><div class="btns"><button class="btn pri" data-a="install">Yükle</button><button class="btn sm" data-a="insthide">Gizle</button></div></div>'}
+
 /* ---------- analysis ---------- */
 function dayMap(){const m={};for(const l of S.logs){const o=m[l.date]||(m[l.date]={dk:0,soru:0,d:0,y:0,n:0});o.dk+=num(l.dk);o.soru+=num(l.soru);o.d+=num(l.d);o.y+=num(l.y);o.n++}return m}
 function streak(M){let n=0,d=new Date();if(!M[dk(d)])d=addD(d,-1);while(M[dk(d)]){n++;d=addD(d,-1)}return n}
@@ -312,7 +322,7 @@ V.bugun=(ctx,c)=>{
  const tasks=sortTasks().filter(t=>!t.done).slice(0,5);
  const notTs=c.notTs?new Date(c.notTs):null;
  return '<section class="band hero"><div class="cd"><div class="big tn">'+left+'</div><div class="lab">gün kaldı</div><div class="mut">TYT 19 Haziran 2027, 10.15 · AYT ertesi gün</div>'+(ctx.st?'<div style="margin-top:8px"><span class="tag hl">'+ctx.st+' günlük seri</span></div>':'')+'</div>'+optik(ctx.M)+'</section>'+
- '<div class="wrap"><div class="g2">'+
+ '<div class="wrap"><div class="g2">'+installCard()+
  (c.not?'<div class="card note span2"><div class="ch"><h3>Abinden not</h3>'+(notTs?'<span class="sm mut">'+notTs.getDate()+' '+AY[notTs.getMonth()]+'</span>':'')+'</div><p>'+esc(c.not)+'</p></div>':'')+
  '<div class="card"><div class="ch"><h3>Bugün</h3><span class="mut sm">'+GUN[now.getDay()]+', '+now.getDate()+' '+AY[now.getMonth()]+'</span></div><div style="display:grid;gap:12px">'+meter('Soru',td.soru,c.gSoru,'')+meter('Süre',Math.round(td.dk),c.gDk,'dk')+(td.d+td.y?'<div class="sm mut">Doğruluk %'+pct(td.d,td.d+td.y)+' · '+td.d+' doğru, '+td.y+' yanlış</div>':'')+'<div class="btns"><button class="btn pri" data-a="newlog">Kayıt ekle</button><button class="btn" data-a="go" data-v="kayit">Kronometre</button></div></div></div>'+
  '<div class="card"><div class="ch"><h3>Bugünün programı</h3><button class="btn sm" data-a="go" data-v="program">Haftaya bak</button></div>'+(blocks.length?blocks.map(b=>blockRow(b,dayKey,true)).join(''):'<div class="empty">Bugün için blok yok. Program sekmesinden ekleyebilirsin.</div>')+'</div>'+
@@ -468,7 +478,7 @@ function settingsSheet(){
  '<label class="f" style="display:flex;gap:10px;align-items:center;font-weight:600"><input id="s-fen" name="fenOff" type="checkbox" style="width:24px;min-height:24px"'+(c.fenOff!==false?' checked':'')+'> TYT Fen\'i şimdilik programa koyma (matematiğe ağırlık ver)</label>'+
  '<div class="fr"><label class="f">Günlük soru hedefi<input id="s-gs" name="gSoru" type="number" min="0" max="1000" value="'+esc(c.gSoru)+'"></label><label class="f">Günlük süre hedefi (dk)<input id="s-gd" name="gDk" type="number" min="0" max="900" value="'+esc(c.gDk)+'"></label></div>'+
  '<div class="btns"><button class="btn pri" type="submit">Kaydet</button></div></form>'+
- (BE.hasAuth||NATIVE?'<div class="card" style="margin-top:18px"><h3>Hesap</h3>'+(BE.hasAuth?'<p class="sm">Giriş yapılan hesap: <b>'+esc(S.user)+'</b></p>':'')+(NATIVE?'<label class="f" style="display:flex;gap:10px;align-items:center;margin-top:10px"><input id="s-notif" type="checkbox" style="width:24px;min-height:24px" data-a="notif"'+(LS.g('notif',true)?' checked':'')+'> Günlük hatırlatma bildirimleri (17.25, 21.45; hafta sonu 09.45)</label>':'')+''+(BE.hasAuth?'<div class="btns" style="margin-top:10px"><button class="btn del" data-a="logout">Çıkış yap</button></div>':'')+'</div>':'')+
+ (BE.hasAuth||NATIVE?'<div class="card" style="margin-top:18px"><h3>Hesap</h3>'+(BE.hasAuth?'<p class="sm">Giriş yapılan hesap: <b>'+esc(S.user)+'</b></p>':'')+(NATIVE?'<label class="f" style="display:flex;gap:10px;align-items:center;margin-top:10px"><input id="s-notif" type="checkbox" style="width:24px;min-height:24px" data-a="notif"'+(LS.g('notif',true)?' checked':'')+'> Günlük hatırlatma bildirimleri (17.25, 21.45; hafta sonu 09.45)</label>':'')+''+(BE.hasAuth?'<div class="btns" style="margin-top:10px">'+(canInstall()?'<button class="btn" data-a="install">Telefona yükle</button>':'')+'<button class="btn del" data-a="logout">Çıkış yap</button></div>':'')+'</div>':'')+
  '<div class="card" style="margin-top:12px"><h3>Yedek</h3><p class="sm mut">Tüm verileri metin olarak kopyalayıp bir yere saklayabilir, gerekirse geri yükleyebilirsin.</p><div class="btns" style="margin-top:8px"><button class="btn" data-a="export">Verileri kopyala</button><button class="btn" data-a="importshow">Yedekten geri yükle</button></div><div id="io"></div></div>'+
  '<p class="sm mut" style="margin-top:12px">Durum: '+(S.loaded.all?'senkron açık':'bağlantı bekleniyor; kayıtlar cihazda tutuluyor')+' · '+S.logs.length+' kayıt, '+S.exams.length+' deneme, '+S.books.length+' kaynak</p>')
 }
@@ -491,6 +501,8 @@ const ACT={
  newlog:()=>logSheet(),
  logedit:v=>logSheet(S.logs.find(l=>l.id===v)),
  logdel:v=>{const o=removeDoc('logs',v);if(o&&o.kaynak&&num(o.test))bookAdd(o.kaynak,-num(o.test));closeSheet();toast('Kayıt silindi','Geri al',()=>{if(!o)return;upsert('logs',o);if(o.kaynak&&num(o.test))bookAdd(o.kaynak,num(o.test))})},
+ install:async()=>{if(deferredInstall){const e=deferredInstall;deferredInstall=null;try{await e.prompt();await e.userChoice}catch(x){}render();return}sheet('Ana ekrana ekle','<ol style="display:grid;gap:10px;padding-left:20px"><li>Safari\'de alttaki <b>Paylaş</b> simgesine dokun.</li><li>Listeden <b>Ana Ekrana Ekle</b>\'yi seç.</li><li><b>Ekle</b>\'ye dokun. TYT Takip ana ekranda elif simgesiyle görünür.</li></ol><p class="sm mut" style="margin-top:10px">Android\'de Chrome menüsündeki “Uygulamayı yükle” ya da “Ana ekrana ekle” de aynı işi görür.</p>')},
+ insthide:()=>{LS.s('instHide',true);render()},
  logf:v=>{UI.logF=v||'';render()},
  review:v=>{const t=TOPIC[v];if(t)logSheet({ders:t.d,konu:v,tur:'tekrar',date:dk()})},
  gokay:()=>{UI.kEx='KAY';ACT.go('konular')},

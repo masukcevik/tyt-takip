@@ -1,0 +1,7 @@
+name: Android APK (elle başlatılır)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
