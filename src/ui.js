@@ -69,10 +69,10 @@ const DEF={ad:'',mevcut:50,hedef:80,hedefA:50,hd:{tr:32,sos:15,mat:25,fen:8},gSo
 const FEN=['fiz','kim','bio'];const PLAN_V=3;
 
 /* ---------- store ---------- */
-const S={settings:{},topics:{},logs:[],exams:[],tasks:[],books:[],plan:null,prevPlan:null,planKey:dk(monday(new Date())),prevKey:dk(addD(monday(new Date()),-7)),loaded:{},online:null,err:'',auth:'wait',user:'',authErr:''};
-function loadCache(){const C=LS.g('cache',null);if(C&&C.user===S.user){S.settings=C.settings||{};S.topics=C.topics||{};S.logs=C.logs||[];S.exams=C.exams||[];S.tasks=C.tasks||[];S.books=C.books||[];S.plan=C.planKey===S.planKey?C.plan:null}}
+const S={settings:{},topics:{},logs:[],exams:[],tasks:[],books:[],msgs:[],plan:null,prevPlan:null,planKey:dk(monday(new Date())),prevKey:dk(addD(monday(new Date()),-7)),loaded:{},online:null,err:'',auth:'wait',user:'',authErr:''};
+function loadCache(){const C=LS.g('cache',null);if(C&&C.user===S.user){S.settings=C.settings||{};S.topics=C.topics||{};S.logs=C.logs||[];S.exams=C.exams||[];S.tasks=C.tasks||[];S.books=C.books||[];S.msgs=C.msgs||[];S.plan=C.planKey===S.planKey?C.plan:null}}
 let cacheT=0;
-function cache(){clearTimeout(cacheT);cacheT=setTimeout(()=>LS.s('cache',{user:S.user,settings:S.settings,topics:S.topics,logs:S.logs,exams:S.exams,tasks:S.tasks,books:S.books,plan:S.plan,planKey:S.planKey}),250)}
+function cache(){clearTimeout(cacheT);cacheT=setTimeout(()=>LS.s('cache',{user:S.user,settings:S.settings,topics:S.topics,logs:S.logs,exams:S.exams,tasks:S.tasks,books:S.books,msgs:S.msgs,plan:S.plan,planKey:S.planKey}),250)}
 const errText=e=>{const c=(e&&e.code)||'';return c==='permission-denied'?'Bu hesabın verilere erişim izni yok.':c==='quota_exceeded'?'Depolama dolu: eski kayıtlardan bazılarını sil.':'Kaydedilemedi ('+(c||'hata')+'). İnternet bağlantını kontrol et.'};
 function put(path,data){cache();if(S.auth!=='in')return;BE.put(path,data,e=>toast(errText(e)))}
 const cfg=()=>{const s=S.settings||{};return{...DEF,...s,hd:{...DEF.hd,...(s.hd||{})}}};
@@ -92,6 +92,7 @@ const FEEDS=()=>[
  {k:'exams',t:'col',p:'exams',on:v=>{S.exams=v}},
  {k:'tasks',t:'col',p:'tasks',on:v=>{S.tasks=v}},
  {k:'books',t:'col',p:'books',on:v=>{S.books=v}},
+ {k:'msgs',t:'col',p:'msgs',on:v=>{S.msgs=v}},
  {k:'plan',t:'doc',p:'plans/'+S.planKey,on:v=>{S.plan=v?JSON.parse(JSON.stringify(v)):null}},
  {k:'prev',t:'doc',p:'plans/'+S.prevKey,on:v=>{S.prevPlan=v?JSON.parse(JSON.stringify(v)):null}}
 ];
@@ -232,7 +233,7 @@ function coach(ctx){
 const UI={mode:LS.g('mode',window.innerWidth>=900?'abi':'ogr'),view:'',kEx:'TYT',dEx:'TYT',open:{},logN:40,logF:'',onb:false};
 const NAV={ogr:[['bugun','Bugün','home'],['kayit','Kayıt','list'],['konular','Konular','book'],['deneme','Deneme','chart'],['program','Program','cal']],
  abi:[['panel','Panel','panel'],['kayit','Kayıtlar','list'],['konular','Konular','book'],['deneme','Deneme','chart'],['program','Program','cal']]};
-function pickView(){const h=location.hash.slice(1);const ok=NAV[UI.mode].some(n=>n[0]===h);UI.view=ok?h:NAV[UI.mode][0][0]}
+function pickView(){const h=location.hash.slice(1);const ok=h==='mesaj'||NAV[UI.mode].some(n=>n[0]===h);UI.view=ok?h:NAV[UI.mode][0][0];if(UI.view==='mesaj')UI.scrollMsg=true}
 pickView();
 window.addEventListener('hashchange',()=>{pickView();render();window.scrollTo(0,0)});
 
@@ -240,8 +241,10 @@ let raf=0;function schedule(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0
 const RO=new ResizeObserver(es=>{for(const e of es)drawFig(e.target)});
 
 function render(){
- if(S.auth!=='in'){$('.top .ib').style.display='none';$('#nav').innerHTML='';$('#fab').hidden=true;$('#banner').textContent='';$('#who').textContent='';$('#sync').className='dot';$('#view').innerHTML=loginView();return}
- $('.top .ib').style.display='';ensurePlan();
+ if(S.auth!=='in'){document.querySelectorAll('.top .ib').forEach(b=>b.style.display='none');$('#nav').innerHTML='';$('#fab').hidden=true;$('#banner').textContent='';$('#who').textContent='';$('#sync').className='dot';$('#view').innerHTML=loginView();return}
+ document.querySelectorAll('.top .ib').forEach(b=>b.style.display='');ensurePlan();
+ const un=unread();const bd=$('#msgbadge');bd.hidden=!un;bd.textContent=un>9?'9+':String(un);$('#msgbtn').setAttribute('aria-label','Mesajlar'+(un?', '+un+' okunmamış':''));
+ const dr=$('#m-text');if(dr){UI.draft=dr.value;UI.draftFocus=document.activeElement===dr}
  const c=cfg();
  $('#who').textContent=(c.ad?c.ad+' · ':'')+(UI.mode==='abi'?'Abi paneli':'Öğrenci');
  const sy=$('#sync');sy.className='dot '+(S.err?'off':S.loaded.all?'on':'');
@@ -254,6 +257,8 @@ function render(){
  $('#view').innerHTML=(V[UI.view]||V.bugun)(ctx,c);
  document.querySelectorAll('.fig').forEach(f=>RO.observe(f));
  tick();
+ const dr2=$('#m-text');if(dr2&&UI.draft){dr2.value=UI.draft;if(UI.draftFocus){dr2.focus();dr2.setSelectionRange(dr2.value.length,dr2.value.length)}}
+ if(UI.view==='mesaj'){markRead();const th=$('#thread');if(th&&UI.scrollMsg){UI.scrollMsg=false;const fm=$('form[data-f=msg]');fm&&fm.scrollIntoView({block:'end'})}}
  if(!UI.onb&&!S.settings.setup&&!S.settings.ad&&(S.online===false||S.loaded.all)&&$('#sheet').hidden){UI.onb=true;setTimeout(onboardSheet,350)}
 }
 
@@ -314,8 +319,29 @@ function loginView(){
  '<div class="wrap" style="max-width:520px"><form class="card" data-f="login"><label class="f">E-posta<input id="l-mail" name="mail" type="email" autocomplete="username" inputmode="email" required></label><label class="f">Şifre<input id="l-pass" name="pass" type="password" autocomplete="current-password" required></label>'+(S.authErr?'<p class="sm" role="alert">'+esc(S.authErr)+'</p>':'')+'<div class="btns"><button class="btn pri" type="submit">Giriş yap</button><button class="btn" type="button" data-a="forgot">Şifremi unuttum</button></div></form></div>'
 }
 
+/* ---------- messages ---------- */
+const MOODS=['İyiyim','Motiveyim','Yorgunum','Bunaldım','Sıkıldım','Yardım lazım'];
+const me=()=>UI.mode==='abi'?'abi':'ogr';
+const msgsSorted=()=>S.msgs.slice().sort((a,b)=>num(a.ts)-num(b.ts));
+const unread=()=>S.msgs.filter(m=>m.from!==me()&&!m.read).length;
+let marking=false;
+function markRead(){if(marking)return;const list=S.msgs.filter(m=>m.from!==me()&&!m.read);if(!list.length)return;marking=true;for(const m of list){const o={...m,read:true,readTs:Date.now()};const i=S.msgs.findIndex(x=>x.id===m.id);S.msgs[i]=o;const b={...o};delete b.id;put('msgs/'+m.id,b)}marking=false}
+const ago=ts=>{const d=new Date(ts);const dd=dayDiff(d,new Date());return(dd===0?'bugün':dd===1?'dün':d.getDate()+' '+AY[d.getMonth()])+' '+p2(d.getHours())+'.'+p2(d.getMinutes())};
+function msgBubble(m){const mine=m.from===me();return '<div class="msg'+(mine?' mine':'')+'">'+(m.mood?'<span class="tag hl">'+esc(m.mood)+'</span>':'')+(m.text?'<p>'+esc(m.text).replace(/\n/g,'<br>')+'</p>':'')+'<span class="sm mut">'+(m.from==='abi'?'Abi':(cfg().ad||'Kardeş'))+' · '+ago(m.ts)+(mine&&m.read?' · okundu':'')+(mine?' · <button class="lnk" data-a="msgdel" data-v="'+esc(m.id)+'">sil</button>':'')+'</span></div>'}
+function lastMood(){const m=msgsSorted().filter(x=>x.from==='ogr'&&x.mood).pop();return m||null}
+
 /* ---------- views ---------- */
+const V_MESAJ=(ctx,c)=>{
+ const list=msgsSorted();const other=me()==='abi'?(c.ad||'Kardeşin'):'Abin';
+ return '<div class="wrap" style="max-width:760px"><div class="card"><div class="ch"><h2>Mesajlar</h2><span class="sm mut">'+(me()==='abi'?'Sen ve '+esc(other):'Sen ve abin')+'</span></div>'+
+ '<p class="sm mut" style="margin:4px 0 12px">'+(me()==='ogr'?'Aklına takılan, zorlandığın ya da canını sıkan her şeyi buraya yazabilirsin. Sadece abin görür.':'Kardeşinin yazdıkları burada. Cevabın telefonunda görünür.')+'</p>'+
+ '<div id="thread" class="thread">'+(list.length?list.map(msgBubble).join(''):'<div class="empty">Henüz mesaj yok.'+(me()==='ogr'?' İlk mesajı sen yaz; nasıl gittiğini, neye takıldığını anlat.':'')+'</div>')+'</div></div>'+
+ '<form class="card" data-f="msg">'+(me()==='ogr'?'<div><b class="sm">Bugün nasılsın? (isteğe bağlı)</b><div class="seg" style="margin-top:6px">'+MOODS.map(x=>'<button type="button" data-a="mood" data-v="'+esc(x)+'" aria-pressed="'+(UI.mood===x)+'">'+esc(x)+'</button>').join('')+'</div></div>':'')+
+ '<label class="f">'+(me()==='ogr'?'Abine yaz':'Cevap yaz')+'<textarea id="m-text" name="text" maxlength="1500" placeholder="'+(me()==='ogr'?'Örn. Problemlerde çok takılıyorum, moralim bozuldu…':'Örn. Yarın beraber bakalım, problemleri ben de çözerim seninle.')+'"></textarea></label><div class="btns"><button class="btn pri" type="submit">Gönder</button></div></form></div>'
+};
+
 const V={};
+V.mesaj=(ctx,c)=>V_MESAJ(ctx,c);
 V.bugun=(ctx,c)=>{
  const now=new Date();const left=Math.max(0,dayDiff(now,TYT_DATE));const td=ctx.M[dk()]||{dk:0,soru:0,d:0,y:0};
  const dayKey=String(now.getDay()||7);const blocks=S.plan&&S.plan.days&&S.plan.days[dayKey]||[];
@@ -323,6 +349,7 @@ V.bugun=(ctx,c)=>{
  const notTs=c.notTs?new Date(c.notTs):null;
  return '<section class="band hero"><div class="cd"><div class="big tn">'+left+'</div><div class="lab">gün kaldı</div><div class="mut">TYT 19 Haziran 2027, 10.15 · AYT ertesi gün</div>'+(ctx.st?'<div style="margin-top:8px"><span class="tag hl">'+ctx.st+' günlük seri</span></div>':'')+'</div>'+optik(ctx.M)+'</section>'+
  '<div class="wrap"><div class="g2">'+installCard()+
+ (()=>{const l=msgsSorted();const lastA=l.filter(m=>m.from==='abi').pop();const un=unread();return '<div class="card span2" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:14em"><b>'+(un?'Abinden '+un+' yeni mesaj':'Abine yaz')+'</b><p class="sm mut">'+(lastA&&un?esc(lastA.text.slice(0,120)):'Takıldığın, zorlandığın ya da canını sıkan bir şey varsa yaz. Sadece abin görür.')+'</p></div><button class="btn'+(un?' pri':'')+'" data-a="go" data-v="mesaj">'+(un?'Oku':'Mesaj yaz')+'</button></div>'})()+
  (c.not?'<div class="card note span2"><div class="ch"><h3>Abinden not</h3>'+(notTs?'<span class="sm mut">'+notTs.getDate()+' '+AY[notTs.getMonth()]+'</span>':'')+'</div><p>'+esc(c.not)+'</p></div>':'')+
  '<div class="card"><div class="ch"><h3>Bugün</h3><span class="mut sm">'+GUN[now.getDay()]+', '+now.getDate()+' '+AY[now.getMonth()]+'</span></div><div style="display:grid;gap:12px">'+meter('Soru',td.soru,c.gSoru,'')+meter('Süre',Math.round(td.dk),c.gDk,'dk')+(td.d+td.y?'<div class="sm mut">Doğruluk %'+pct(td.d,td.d+td.y)+' · '+td.d+' doğru, '+td.y+' yanlış</div>':'')+'<div class="btns"><button class="btn pri" data-a="newlog">Kayıt ekle</button><button class="btn" data-a="go" data-v="kayit">Kronometre</button></div></div></div>'+
  '<div class="card"><div class="ch"><h3>Bugünün programı</h3><button class="btn sm" data-a="go" data-v="program">Haftaya bak</button></div>'+(blocks.length?blocks.map(b=>blockRow(b,dayKey,true)).join(''):'<div class="empty">Bugün için blok yok. Program sekmesinden ekleyebilirsin.</div>')+'</div>'+
@@ -403,6 +430,7 @@ V.panel=(ctx,c)=>{
  if(lw.dk>0&&tw.dk<lw.dk*.5&&new Date().getDay()!==1)al.push('Bu hafta geçen haftanın yarısından az çalışmış ('+fmtDk(tw.dk)+' / '+fmtDk(lw.dk)+').');
  const m=accFor(['mat','geo'],14);if(m.att>=30&&m.acc<.6)al.push('Son 14 günde matematik doğruluğu %'+Math.round(m.acc*100)+'.');
  const late=S.tasks.filter(t=>!t.done&&t.due&&t.due<dk()).length;if(late)al.push(late+' görevin son günü geçti.');
+ const un=unread();if(un)al.unshift((c.ad||'Kardeşin')+' sana '+un+' mesaj yazdı.');
  const lastEx=S.exams.reduce((m2,e)=>e.date>m2?e.date:m2,'');if(!lastEx||dayDiff(pd(lastEx),new Date())>9)al.push('Son 10 günde deneme girilmemiş; perşembe denemesini girmesini hatırlat.');
  const byD={};for(const l of S.logs)if(l.date>=dk(ws)){byD[l.ders]=(byD[l.ders]||0)+num(l.dk)}
  const bdl=Object.entries(byD).sort((a,b)=>b[1]-a[1]);const bmx=Math.max(1,...bdl.map(x=>x[1]));
@@ -411,6 +439,7 @@ V.panel=(ctx,c)=>{
  '<div class="kv"><div><span class="d">Çalışma süresi</span><span class="num tn">'+fmtDk(tw.dk)+'</span>'+delta(tw.dk,lw.dk)+'</div><div><span class="d">Çözülen soru</span><span class="num tn">'+tw.soru+'</span>'+delta(tw.soru,lw.soru)+'</div><div><span class="d">Doğruluk</span><span class="num tn">'+(tw.d+tw.y?'%'+pct(tw.d,tw.d+tw.y):'–')+'</span><span class="sm mut">'+tw.act+' gün çalıştı</span></div><div><span class="d">Program</span><span class="num tn">%'+pct(st.done,st.n)+'</span><span class="sm mut">'+st.done+'/'+st.n+' blok'+(S.prevPlan?' · geçen hafta %'+pct(planStats(S.prevPlan).done,planStats(S.prevPlan).n):'')+'</span></div><div><span class="d">Seri</span><span class="num tn">'+ctx.st+' gün</span><span class="sm mut">TYT\'ye '+dayDiff(new Date(),TYT_DATE)+' gün</span></div></div></section>'+
  '<div class="wrap"><div class="g2"><div class="card"><div class="ch"><h3>Son 14 gün</h3><span class="sm mut">dakika; koyu = bugün</span></div><div class="cols">'+days.map(x=>{const v=x.o?x.o.dk:0;const isT=dk(x.d)===dk();return '<div title="'+fmtD(dk(x.d))+': '+fmtDk(v)+(x.o?', '+x.o.soru+' soru':'')+'"><i class="'+(isT?'t':v?'':'z')+'" style="height:'+(v?Math.max(3,v/mx*100):3)+'%"></i><span>'+'PSÇPCCP'[(x.d.getDay()+6)%7]+'</span></div>'}).join('')+'</div><p class="sm mut" style="margin-top:8px">Günlük hedef '+fmtDk(c.gDk)+' · boş çubuk: kayıt yok</p></div>'+
  '<div class="card"><h3>Dikkat edilecekler</h3>'+(al.length?al.map(a=>'<div class="li"><span class="tag w">!</span><div class="tx">'+esc(a)+'</div></div>').join(''):'<p>Her şey yolunda görünüyor.</p>')+'<div class="btns" style="margin-top:10px"><button class="btn pri" data-a="newtask" data-v="abi">Görev ver</button><button class="btn" data-a="note">'+(c.not?'Notu değiştir':'Not bırak')+'</button></div></div>'+
+ '<div class="card"><div class="ch"><h3>Mesajlar'+(unread()?' <span class="tag w">'+unread()+' yeni</span>':'')+'</h3><button class="btn sm'+(unread()?' pri':'')+'" data-a="go" data-v="mesaj">'+(unread()?'Oku ve cevapla':'Aç')+'</button></div>'+(()=>{const l=msgsSorted().slice(-3);const lm=lastMood();return (lm?'<p class="sm" style="margin-bottom:6px">Son ruh hali: <span class="tag hl">'+esc(lm.mood)+'</span> <span class="mut">'+ago(lm.ts)+'</span></p>':'')+(l.length?l.map(m=>'<div class="li"><div class="tx"><span class="sm mut">'+(m.from==='abi'?'Sen':esc(c.ad||'Kardeşin'))+' · '+ago(m.ts)+'</span><br>'+esc((m.text||m.mood||'').slice(0,140))+'</div></div>').join(''):'<div class="empty">Henüz mesaj yok. Kardeşin yazınca burada görünür.</div>')})()+'</div>'+
  '<div class="card"><div class="ch"><h3>Bugün ne yaptı</h3><span class="sm mut tn">'+fmtDk((M[dk()]||{dk:0}).dk)+' · '+((M[dk()]||{soru:0}).soru)+' soru</span></div>'+(()=>{const tl=S.logs.filter(l=>l.date===dk()).sort((a,b)=>num(a.ts)-num(b.ts));return tl.length?tl.map(l=>{const att=num(l.d)+num(l.y);return '<div class="li"><div class="tx"><b>'+esc(dn(l.ders))+'</b> <span class="sm mut">'+esc(TURN[l.tur]||'')+'</span><br><span class="sm">'+(TOPIC[l.konu]?esc(TOPIC[l.konu].n):'Karışık / genel')+'</span></div><span class="sm tn" style="text-align:right"><b class="nw">'+fmtDk(l.dk)+'</b>'+(num(l.soru)?'<br>'+num(l.soru)+' soru':'')+(att?' · %'+pct(num(l.d),att):'')+'</span></div>'}).join(''):'<div class="empty">Bugün henüz kayıt yok.</div>'})()+'</div>'+
  '<div class="card"><div class="ch"><h3>Kaynaklar</h3><button class="btn sm" data-a="gokay">Tümü</button></div>'+(S.books.length?'<div class="rows">'+S.books.slice(0,8).map(b=>{const p=Math.min(100,pct(num(b.done),num(b.total)));return '<div class="row"><span>'+esc(b.name)+'</span><div class="bar"><i style="width:'+p+'%"></i></div><b>%'+p+'</b></div>'}).join('')+'</div>':'<div class="empty">Kaynak eklenmemiş.</div>')+'</div>'+
  '<div class="card span2"><div class="ch"><h3>TYT net gelişimi</h3><button class="btn sm" data-a="go" data-v="deneme">Denemeler</button></div>'+trendFig('TYT')+'</div>'+
@@ -503,6 +532,8 @@ const ACT={
  logdel:v=>{const o=removeDoc('logs',v);if(o&&o.kaynak&&num(o.test))bookAdd(o.kaynak,-num(o.test));closeSheet();toast('Kayıt silindi','Geri al',()=>{if(!o)return;upsert('logs',o);if(o.kaynak&&num(o.test))bookAdd(o.kaynak,num(o.test))})},
  install:async()=>{if(deferredInstall){const e=deferredInstall;deferredInstall=null;try{await e.prompt();await e.userChoice}catch(x){}render();return}sheet('Ana ekrana ekle','<ol style="display:grid;gap:10px;padding-left:20px"><li>Safari\'de alttaki <b>Paylaş</b> simgesine dokun.</li><li>Listeden <b>Ana Ekrana Ekle</b>\'yi seç.</li><li><b>Ekle</b>\'ye dokun. TYT Takip ana ekranda elif simgesiyle görünür.</li></ol><p class="sm mut" style="margin-top:10px">Android\'de Chrome menüsündeki “Uygulamayı yükle” ya da “Ana ekrana ekle” de aynı işi görür.</p>')},
  insthide:()=>{LS.s('instHide',true);render()},
+ mood:v=>{UI.mood=UI.mood===v?'':v;const t=$('#m-text');UI.draft=t?t.value:UI.draft;render()},
+ msgdel:v=>{const o=removeDoc('msgs',v);toast('Mesaj silindi','Geri al',()=>o&&upsert('msgs',o))},
  logf:v=>{UI.logF=v||'';render()},
  review:v=>{const t=TOPIC[v];if(t)logSheet({ders:t.d,konu:v,tur:'tekrar',date:dk()})},
  gokay:()=>{UI.kEx='KAY';ACT.go('konular')},
@@ -538,12 +569,12 @@ const ACT={
  notif:(v,b)=>{const on=b.checked;LS.s('notif',on);setupNotif(on);toast(on?'Hatırlatmalar açıldı':'Hatırlatmalar kapatıldı')},
  forgot:async()=>{const em=($('#l-mail')||{}).value||'';if(!em.trim()){S.authErr='Önce e-posta adresini yaz.';render();return}try{await BE.forgot(em.trim());S.authErr='Şifre sıfırlama bağlantısı e-postana gönderildi.'}catch(e){S.authErr=authMsg(e)}render()},
  toastgo:()=>{$('#toast').hidden=true;if(toastFn)toastFn()},
- export:()=>{const data=JSON.stringify({v:1,settings:S.settings,topics:S.topics,logs:S.logs,exams:S.exams,tasks:S.tasks,books:S.books});const done=()=>toast('Veriler panoya kopyalandı');
+ export:()=>{const data=JSON.stringify({v:1,settings:S.settings,topics:S.topics,logs:S.logs,exams:S.exams,tasks:S.tasks,books:S.books,msgs:S.msgs});const done=()=>toast('Veriler panoya kopyalandı');
   try{navigator.clipboard.writeText(data).then(done,()=>showIO(data))}catch(e){showIO(data)}},
  importshow:()=>{$('#io').innerHTML='<label class="f" style="margin-top:10px">Yedek metnini yapıştır<textarea id="io-t"></textarea></label><div class="btns" style="margin-top:8px"><button class="btn pri" data-a="import">Geri yükle</button></div><p class="sm mut">Aynı kimlikli kayıtların üzerine yazılır, diğerleri korunur.</p>'},
  import:()=>{let o;try{o=JSON.parse($('#io-t').value)}catch(e){toast('Metin okunamadı');return}if(!o||o.v!==1){toast('Bu bir yedek metni değil');return}
   if(o.settings){S.settings={...o.settings};put('meta/settings',S.settings)}if(o.topics){S.topics={...S.topics,...o.topics};put('meta/topics',{s:S.topics})}
-  for(const c of ['logs','exams','tasks','books'])for(const x of (o[c]||[]))if(x&&x.id&&/^[A-Za-z0-9_.~:@+-]+$/.test(x.id)){const arr=S[c].filter(y=>y.id!==x.id);arr.push(x);S[c]=arr;const b={...x};delete b.id;put(c+'/'+x.id,b)}
+  for(const c of ['logs','exams','tasks','books','msgs'])for(const x of (o[c]||[]))if(x&&x.id&&/^[A-Za-z0-9_.~:@+-]+$/.test(x.id)){const arr=S[c].filter(y=>y.id!==x.id);arr.push(x);S[c]=arr;const b={...x};delete b.id;put(c+'/'+x.id,b)}
   closeSheet();render();toast('Yedek geri yüklendi')}
 };
 function showIO(data){const io=$('#io');if(!io)return;io.innerHTML='<label class="f" style="margin-top:10px">Kopyalanamadı; metni seçip kopyala<textarea id="io-o" readonly></textarea></label>';const t=$('#io-o');t.value=data;t.select()}
@@ -578,6 +609,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;const
  else if(f.dataset.f==='login'){S.authErr='Giriş yapılıyor…';render();BE.signIn(g('mail'),String(fd.get('pass')||'')).then(()=>{S.authErr=''}).catch(er=>{S.authErr=authMsg(er);render()})}
  else if(f.dataset.f==='book'){const id=f.dataset.id||uid();const prev=S.books.find(b=>b.id===id);upsert('books',{id,name:g('name'),ders:g('ders'),total:Math.max(1,num(g('total'))),done:Math.max(0,num(g('done'))),ts:prev?prev.ts:Date.now()});closeSheet();toast(prev?'Kaynak güncellendi':'Kaynak eklendi')}
  else if(f.dataset.f==='onb'){const h=Math.max(1,num(g('hedef')));const hd={};for(const x of SEC.TYT)hd[x.k]=Math.min(x.q,Math.round(DEF.hd[x.k]*h/80*4)/4);saveSettings({ad:g('ad'),mevcut:num(g('mevcut')),hedef:h,hd,gSoru:num(g('gSoru')),gDk:num(g('gDk')),setup:true});closeSheet();toast('Hazırsın. İlk kaydını ekleyerek başla.')}
+ else if(f.dataset.f==='msg'){const text=g('text');const mood=me()==='ogr'?(UI.mood||''):'';if(!text&&!mood){toast('Bir şey yaz ya da nasıl olduğunu seç');return}UI.draft='';UI.mood='';UI.scrollMsg=true;if(f.text)f.text.value='';upsert('msgs',{id:uid(),from:me(),text,mood,ts:Date.now(),read:false});toast(me()==='ogr'?'Abine gönderildi':'Gönderildi')}
  else if(f.dataset.f==='note'){saveSettings({not:g('not'),notTs:Date.now()});closeSheet();toast('Not kaydedildi')}
  else if(f.dataset.f==='set'){
   const m=g('mode');if(m&&m!==UI.mode){UI.mode=m;LS.s('mode',m);history.replaceState(null,'','#'+NAV[m][0][0]);pickView()}
