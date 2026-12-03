@@ -138,7 +138,7 @@ if(NATIVE){CapApp.addListener('backButton',()=>{if(!$('#sheet').hidden){closeShe
 let deferredInstall=null;
 const STANDALONE=()=>(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
 const IOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
-if(!NATIVE&&BE.hasAuth&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{})});
+if(!NATIVE&&BE.hasAuth&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').then(r=>{r.update().catch(()=>{})}).catch(()=>{});let had=!!navigator.serviceWorker.controller,done=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!done&&$('#sheet').hidden&&!($('#m-text')&&$('#m-text').value)){done=true;location.reload()}had=true})});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;schedule()});
 addEventListener('appinstalled',()=>{deferredInstall=null;toast('Uygulama ana ekrana eklendi');schedule()});
 const canInstall=()=>BE.hasAuth&&!NATIVE&&!STANDALONE()&&(!!deferredInstall||IOS);
