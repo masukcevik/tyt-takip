@@ -65,8 +65,11 @@ const TUR=[['konu','Konu çalışma'],['soru','Soru çözümü'],['tekrar','Tekr
 const TURN=Object.fromEntries(TUR);
 const XN={den:'Deneme',gen:'Genel tekrar'};
 const dn=k=>DM[k]?DM[k].n:(XN[k]||k);
-const DEF={ad:'',mevcut:50,hedef:80,hedefA:50,hd:{tr:32,sos:15,mat:25,fen:8},gSoru:120,gDk:180,not:'',notTs:0,fenOff:true};
-const FEN=['fiz','kim','bio'];const PLAN_V=3;
+const DEF={ad:'',mevcut:50,hedef:80,hedefA:50,hd:{tr:32,sos:15,mat:25,fen:8},gSoru:120,gDk:180,not:'',notTs:0,fenOff:true,planStart:'2026-12-04'};
+const FEN=['fiz','kim','bio'];const PLAN_V=4;
+const pStart=()=>cfg().planStart||'';
+const dayOf=(wk,k)=>dk(addD(pd(wk),+k-1));
+const preStart=(wk,k)=>!!pStart()&&dayOf(wk,k)<pStart();
 
 /* ---------- store ---------- */
 const S={settings:{},topics:{},logs:[],exams:[],tasks:[],books:[],msgs:[],plan:null,prevPlan:null,planKey:dk(monday(new Date())),prevKey:dk(addD(monday(new Date()),-7)),loaded:{},online:null,err:'',auth:'wait',user:'',authErr:''};
@@ -160,7 +163,7 @@ function dersProg(k){const ids=tIds(k);return ids.reduce((s,id)=>s+lvl(id),0)/(i
 function exProg(ex){const ds=DERS.filter(d=>d.ex===ex);let s=0,n=0;for(const d of ds){for(const id of tIds(d.k)){s+=lvl(id);n++}}return n?s/(n*4):0}
 function accFor(keys,daysBack){const from=dk(addD(new Date(),-daysBack));let d=0,y=0;for(const l of S.logs)if(keys.includes(l.ders)&&l.date>=from){d+=num(l.d);y+=num(l.y)}return{d,y,att:d+y,acc:d+y?d/(d+y):null}}
 function weekSum(M,start){let dkS=0,soru=0,d=0,y=0,act=0;for(let i=0;i<7;i++){const o=M[dk(addD(start,i))];if(o){dkS+=o.dk;soru+=o.soru;d+=o.d;y+=o.y;act++}}return{dk:dkS,soru,d,y,act}}
-function planStats(P){P=P===undefined?S.plan:P;if(!P||!P.days)return{n:0,done:0,dk:0,doneDk:0};let n=0,done=0,dkS=0,doneDk=0;for(const k in P.days)for(const b of P.days[k]){n++;dkS+=num(b.dk);if(P.done&&P.done[b.id]){done++;doneDk+=num(b.dk)}}return{n,done,dk:dkS,doneDk}}
+function planStats(P,wk){if(P===undefined){P=S.plan;wk=S.planKey}wk=wk||S.planKey;if(!P||!P.days)return{n:0,done:0,dk:0,doneDk:0};let n=0,done=0,dkS=0,doneDk=0;for(const k in P.days)if(!preStart(wk,k))for(const b of P.days[k]){n++;dkS+=num(b.dk);if(P.done&&P.done[b.id]){done++;doneDk+=num(b.dk)}}return{n,done,dk:dkS,doneDk}}
 function lastStudy(){const m={};for(const l of S.logs)if(l.konu&&(!m[l.konu]||l.date>m[l.konu]))m[l.konu]=l.date;return m}
 const INT={2:7,3:21,4:45};
 function dueReviews(){const ls=lastStudy();const t=new Date();const out=[];for(const id in S.topics){const l=lvl(id);if(l<2||!TOPIC[id]||!ls[id])continue;const ago=dayDiff(pd(ls[id]),t);if(ago>=INT[l])out.push({id,ago,over:ago-INT[l]})}return out.sort((a,b)=>b.over-a.over)}
@@ -187,26 +190,27 @@ function genPlan(){
  const K=(time,k,dkv,txt)=>{const id=nx(k);return B(time,k,dkv,(txt?txt+': ':'')+TOPIC[id].n,id)};
  const WB=(time,dkv,fb)=>{const id=wk();return id?B(time,TOPIC[id].d,dkv,(WS.has(id)?'Zayıf konu tekrarı: ':'Tekrar zamanı: ')+TOPIC[id].n,id):fb()};
  const P=t=>B(t,'tr',30,'20 paragraf sorusu (süre tut)');
- const days=fenOff?{
-  '1':[P('17:30'),K('18:10','mat',60,'Konu + 20 soru'),B('19:20','mat',40,'Problemler: 15 soru'),K('20:15','tr',40,'Dil bilgisi'),K('21:00','tar',40,'Konu + test')],
-  '2':[P('17:30'),K('18:10','geo',50,'Konu + 15 soru'),B('19:10','mat',40,'Bu haftanın matematik konularından 20 soru'),B('20:00','mat',30,'Problemler: 10 soru'),K('20:40','cog',40,'Konu + test')],
-  '3':[P('17:30'),K('18:10','mat',60,'Konu + 20 soru'),B('19:20','mat',30,'Problemler: 10 soru'),K('20:00','fel',30,'Konu + test'),WB('20:40',40,()=>K('20:40','tr',40,'Dil bilgisi'))],
-  '4':[B('17:30','den',60,'Okuldaki TYT denemesini uygulamaya gir; yanlış ve boşları çözümleriyle yeniden çöz'),WB('18:45',45,()=>K('18:45','mat',45,'Konu')),P('19:45'),B('20:25','mat',30,'Problemler: 10 soru')],
-  '5':[P('17:30'),WB('18:10',50,()=>K('18:10','mat',50,'Konu')),K('19:10','mat',45,'Konu + 15 soru'),B('20:05','mat',30,'Problemler: 10 soru'),K('20:45','aede',30,'AYT hafif tekrar')],
-  '6':[B('10:00','mat',90,'Bu haftanın matematik konularından karışık 40 soru'),K('11:45','tr',50,'Dil bilgisi + 20 paragraf'),K('14:00','geo',45,'Konu + 15 soru'),K('15:00','tar',45,'Konu + test'),K('16:00','atar',45,'AYT'),WB('17:00',40,()=>K('17:00','mat',40,'Konu'))],
-  '7':[B('10:00','den',165,'Evde süreli TYT denemesi (iki haftada bir; diğer hafta branş denemeleri)'),B('13:30','den',45,'Deneme analizi: yanlış konuları işaretle'),B('15:00','mat',60,'Haftalık matematik tekrarı: karışık 30 soru'),K('16:15','din',30,'Konu + test')]
+ const DF=fenOff?{
+  '1':()=>[P('17:30'),K('18:10','mat',60,'Konu + 20 soru'),B('19:20','mat',40,'Problemler: 15 soru'),K('20:15','tr',40,'Dil bilgisi'),K('21:00','tar',40,'Konu + test')],
+  '2':()=>[P('17:30'),K('18:10','geo',50,'Konu + 15 soru'),B('19:10','mat',40,'Bu haftanın matematik konularından 20 soru'),B('20:00','mat',30,'Problemler: 10 soru'),K('20:40','cog',40,'Konu + test')],
+  '3':()=>[P('17:30'),K('18:10','mat',60,'Konu + 20 soru'),B('19:20','mat',30,'Problemler: 10 soru'),K('20:00','fel',30,'Konu + test'),WB('20:40',40,()=>K('20:40','tr',40,'Dil bilgisi'))],
+  '4':()=>[B('17:30','den',60,'Okuldaki TYT denemesini uygulamaya gir; yanlış ve boşları çözümleriyle yeniden çöz'),WB('18:45',45,()=>K('18:45','mat',45,'Konu')),P('19:45'),B('20:25','mat',30,'Problemler: 10 soru')],
+  '5':()=>[P('17:30'),WB('18:10',50,()=>K('18:10','mat',50,'Konu')),K('19:10','mat',45,'Konu + 15 soru'),B('20:05','mat',30,'Problemler: 10 soru'),K('20:45','aede',30,'AYT hafif tekrar')],
+  '6':()=>[B('10:00','mat',90,'Bu haftanın matematik konularından karışık 40 soru'),K('11:45','tr',50,'Dil bilgisi + 20 paragraf'),K('14:00','geo',45,'Konu + 15 soru'),K('15:00','tar',45,'Konu + test'),K('16:00','atar',45,'AYT'),WB('17:00',40,()=>K('17:00','mat',40,'Konu'))],
+  '7':()=>[B('10:00','den',165,'Evde süreli TYT denemesi (iki haftada bir; diğer hafta branş denemeleri)'),B('13:30','den',45,'Deneme analizi: yanlış konuları işaretle'),B('15:00','mat',60,'Haftalık matematik tekrarı: karışık 30 soru'),K('16:15','din',30,'Konu + test')]
  }:{
-  '1':[P('17:30'),K('18:10','mat',60,'Konu + 20 soru'),B('19:20','mat',40,'Problemler: 15 soru'),K('20:15','tr',40,'Dil bilgisi'),K('21:00','tar',40,'Konu + test')],
-  '2':[P('17:30'),K('18:10','geo',50,'Konu + 15 soru'),B('19:10','mat',30,'Problemler: 10 soru'),K('19:50','cog',40,'Konu + test'),K('20:40','fiz',30,'Konu')],
-  '3':[P('17:30'),K('18:10','mat',60,'Konu + 20 soru'),K('19:20','fel',30,'Konu + test'),K('20:00','din',30,'Konu + test'),WB('20:40',40,()=>K('20:40','tr',40,'Dil bilgisi'))],
-  '4':[B('17:30','den',60,'Okuldaki TYT denemesini uygulamaya gir; yanlış ve boşları çözümleriyle yeniden çöz'),WB('18:45',45,()=>K('18:45','mat',45,'Konu')),P('19:45'),K('20:25','kim',30,'Konu')],
-  '5':[P('17:30'),WB('18:10',50,()=>K('18:10','mat',50,'Konu')),B('19:10','mat',40,'Problemler: 15 soru'),K('20:00','aede',30,'AYT hafif tekrar'),K('20:40','bio',30,'Konu')],
-  '6':[B('10:00','mat',90,'Bu haftanın matematik konularından karışık 40 soru'),K('11:45','tr',50,'Dil bilgisi + 20 paragraf'),K('14:00','tar',45,'Konu + test'),K('15:00','cog',40,'Konu + test'),K('16:00','aede',45,'AYT'),WB('17:00',40,()=>K('17:00','geo',40,'Konu'))],
-  '7':[B('10:00','den',165,'Evde süreli TYT denemesi (iki haftada bir; diğer hafta branş denemeleri)'),B('13:30','den',45,'Deneme analizi: yanlış konuları işaretle'),B('15:00','gen',60,'Haftalık tekrar: bu haftanın konularından karışık 40 soru')]
+  '1':()=>[P('17:30'),K('18:10','mat',60,'Konu + 20 soru'),B('19:20','mat',40,'Problemler: 15 soru'),K('20:15','tr',40,'Dil bilgisi'),K('21:00','tar',40,'Konu + test')],
+  '2':()=>[P('17:30'),K('18:10','geo',50,'Konu + 15 soru'),B('19:10','mat',30,'Problemler: 10 soru'),K('19:50','cog',40,'Konu + test'),K('20:40','fiz',30,'Konu')],
+  '3':()=>[P('17:30'),K('18:10','mat',60,'Konu + 20 soru'),K('19:20','fel',30,'Konu + test'),K('20:00','din',30,'Konu + test'),WB('20:40',40,()=>K('20:40','tr',40,'Dil bilgisi'))],
+  '4':()=>[B('17:30','den',60,'Okuldaki TYT denemesini uygulamaya gir; yanlış ve boşları çözümleriyle yeniden çöz'),WB('18:45',45,()=>K('18:45','mat',45,'Konu')),P('19:45'),K('20:25','kim',30,'Konu')],
+  '5':()=>[P('17:30'),WB('18:10',50,()=>K('18:10','mat',50,'Konu')),B('19:10','mat',40,'Problemler: 15 soru'),K('20:00','aede',30,'AYT hafif tekrar'),K('20:40','bio',30,'Konu')],
+  '6':()=>[B('10:00','mat',90,'Bu haftanın matematik konularından karışık 40 soru'),K('11:45','tr',50,'Dil bilgisi + 20 paragraf'),K('14:00','tar',45,'Konu + test'),K('15:00','cog',40,'Konu + test'),K('16:00','aede',45,'AYT'),WB('17:00',40,()=>K('17:00','geo',40,'Konu'))],
+  '7':()=>[B('10:00','den',165,'Evde süreli TYT denemesi (iki haftada bir; diğer hafta branş denemeleri)'),B('13:30','den',45,'Deneme analizi: yanlış konuları işaretle'),B('15:00','gen',60,'Haftalık tekrar: bu haftanın konularından karışık 40 soru')]
  };
- return{days,done:{},created:Date.now(),v:PLAN_V,fen:!fenOff}
+ const days={};for(const k of ['1','2','3','4','5','6','7'])days[k]=preStart(S.planKey,k)?[]:DF[k]();
+ return{days,done:{},created:Date.now(),v:PLAN_V,fen:!fenOff,start:pStart()}
 }
-function ensurePlan(){const fo=cfg().fenOff!==false;if(S.plan&&(S.plan.v!==PLAN_V||!!S.plan.fen===fo)&&!Object.keys(S.plan.done||{}).length&&S.loaded.all){S.plan=null}if(S.plan)return;if(S.online===null)return;if(S.online&&!(S.loaded.plan&&S.loaded.topics&&S.loaded.exams&&S.loaded.logs))return;S.plan=genPlan();put('plans/'+S.planKey,S.plan)}
+function ensurePlan(){const fo=cfg().fenOff!==false;if(S.plan&&(S.plan.v!==PLAN_V||!!S.plan.fen===fo||(S.plan.start||'')!==pStart())&&!Object.keys(S.plan.done||{}).length&&S.loaded.all){S.plan=null}if(S.plan)return;if(S.online===null)return;if(S.online&&!(S.loaded.plan&&S.loaded.topics&&S.loaded.exams&&S.loaded.logs))return;S.plan=genPlan();put('plans/'+S.planKey,S.plan)}
 
 function coach(ctx){
  const out=[];const c=cfg();const now=new Date();const td=ctx.M[dk()]||{dk:0,soru:0};
@@ -345,6 +349,7 @@ V.mesaj=(ctx,c)=>V_MESAJ(ctx,c);
 V.bugun=(ctx,c)=>{
  const now=new Date();const left=Math.max(0,dayDiff(now,TYT_DATE));const td=ctx.M[dk()]||{dk:0,soru:0,d:0,y:0};
  const dayKey=String(now.getDay()||7);const blocks=S.plan&&S.plan.days&&S.plan.days[dayKey]||[];
+ const before=!!pStart()&&dk()<pStart();const sKey=before?String(pd(pStart()).getDay()||7):dayKey;const sBlocks=before&&pStart()<=dk(addD(pd(S.planKey),6))&&S.plan&&S.plan.days?(S.plan.days[sKey]||[]):[];
  const tasks=sortTasks().filter(t=>!t.done).slice(0,5);
  const notTs=c.notTs?new Date(c.notTs):null;
  return '<section class="band hero"><div class="cd"><div class="big tn">'+left+'</div><div class="lab">gün kaldı</div><div class="mut">TYT 19 Haziran 2027, 10.15 · AYT ertesi gün</div>'+(ctx.st?'<div style="margin-top:8px"><span class="tag hl">'+ctx.st+' günlük seri</span></div>':'')+'</div>'+optik(ctx.M)+'</section>'+
@@ -352,7 +357,7 @@ V.bugun=(ctx,c)=>{
  (()=>{const l=msgsSorted();const lastA=l.filter(m=>m.from==='abi').pop();const un=unread();return '<div class="card span2" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:14em"><b>'+(un?'Abinden '+un+' yeni mesaj':'Abine yaz')+'</b><p class="sm mut">'+(lastA&&un?esc(lastA.text.slice(0,120)):'Takıldığın, zorlandığın ya da canını sıkan bir şey varsa yaz. Sadece abin görür.')+'</p></div><button class="btn'+(un?' pri':'')+'" data-a="go" data-v="mesaj">'+(un?'Oku':'Mesaj yaz')+'</button></div>'})()+
  (c.not?'<div class="card note span2"><div class="ch"><h3>Abinden not</h3>'+(notTs?'<span class="sm mut">'+notTs.getDate()+' '+AY[notTs.getMonth()]+'</span>':'')+'</div><p>'+esc(c.not)+'</p></div>':'')+
  '<div class="card"><div class="ch"><h3>Bugün</h3><span class="mut sm">'+GUN[now.getDay()]+', '+now.getDate()+' '+AY[now.getMonth()]+'</span></div><div style="display:grid;gap:12px">'+meter('Soru',td.soru,c.gSoru,'')+meter('Süre',Math.round(td.dk),c.gDk,'dk')+(td.d+td.y?'<div class="sm mut">Doğruluk %'+pct(td.d,td.d+td.y)+' · '+td.d+' doğru, '+td.y+' yanlış</div>':'')+'<div class="btns"><button class="btn pri" data-a="newlog">Kayıt ekle</button><button class="btn" data-a="go" data-v="kayit">Kronometre</button></div></div></div>'+
- '<div class="card"><div class="ch"><h3>Bugünün programı</h3><button class="btn sm" data-a="go" data-v="program">Haftaya bak</button></div>'+(blocks.length?blocks.map(b=>blockRow(b,dayKey,true)).join(''):'<div class="empty">Bugün için blok yok. Program sekmesinden ekleyebilirsin.</div>')+'</div>'+
+ '<div class="card"><div class="ch"><h3>'+(before?'Program '+(()=>{const d=pd(pStart());return d.getDate()+' '+AY[d.getMonth()]+' '+GUN[d.getDay()]})()+' başlıyor':'Bugünün programı')+'</h3><button class="btn sm" data-a="go" data-v="program">Haftaya bak</button></div>'+(before?(sBlocks.length?'<p class="sm mut">İlk günün blokları:</p>'+sBlocks.slice().sort((a,b)=>a.time<b.time?-1:1).map(b=>'<div class="li"><span class="tm tn">'+esc(b.time)+'</span><div class="tx"><b>'+esc(dn(b.ders))+'</b> <span class="mut nw">'+fmtDk(b.dk)+'</span><br><span class="sm">'+esc(b.txt)+'</span></div></div>').join(''):'<div class="empty">Program başlangıç gününde burada görünecek.</div>'):blocks.length?blocks.map(b=>blockRow(b,dayKey,true)).join(''):'<div class="empty">Bugün için blok yok. Program sekmesinden ekleyebilirsin.</div>')+'</div>'+
  '<div class="card"><div class="ch"><h3>Görevler</h3><button class="btn sm" data-a="newtask" data-v="ben">Görev ekle</button></div>'+taskRows(tasks,false)+'</div>'+
  (ctx.R.length?'<div class="card"><div class="ch"><h3>Tekrar zamanı</h3><span class="sm mut">'+ctx.R.length+' konu</span></div>'+ctx.R.slice(0,5).map(r=>'<div class="li"><div class="tx">'+esc(TOPIC[r.id].n)+'<br><span class="sm mut">'+esc(dn(TOPIC[r.id].d))+' · '+r.ago+' gün önce çalıştın</span></div><button class="btn sm" data-a="review" data-v="'+r.id+'">Tekrar et</button></div>').join('')+'</div>':'')+
  '<div class="card"><h3>Rehber</h3><div class="adv">'+coach(ctx).map(a=>'<div><b>'+esc(a.t)+'</b><span class="sm">'+esc(a.d)+'</span></div>').join('')+'</div></div>'+
@@ -414,8 +419,9 @@ V.program=(ctx,c)=>{
  if(!S.plan)return '<div class="wrap"><div class="card"><p>Program hazırlanıyor…</p></div></div>';
  return '<div class="wrap"><div class="card"><div class="ch"><div><h2>Bu haftanın programı</h2><span class="mut">'+ws.getDate()+' '+AY[ws.getMonth()]+' – '+we.getDate()+' '+AY[we.getMonth()]+' · hafta içi 17.00 sonrası, perşembe deneme analizi</span></div><button class="btn" data-a="regen">Yeniden oluştur</button></div>'+
  '<div class="mt" style="margin-top:10px">'+'<div class="ch"><b>Tamamlanan</b><span class="tn">'+st.done+' / '+st.n+' blok · '+fmtDk(st.doneDk)+'</span></div><div class="bar"><i style="width:'+pct(st.done,st.n)+'%"></i></div></div>'+
+ (pStart()&&pStart()>S.planKey&&pStart()<=dk(we)?'<p class="sm" style="margin-top:8px"><span class="tag hl">Program '+(()=>{const d=pd(pStart());return d.getDate()+' '+AY[d.getMonth()]+' '+GUN[d.getDay()]})()+' başlıyor</span> Önceki günler programa ve yüzdeye sayılmaz.</p>':'')+
  '<p class="sm mut" style="margin-top:8px">Program her pazartesi, yarım kalan konulara ve deneme yanlışlarına göre yeniden hazırlanır. Her bloğu düzenleyebilir, silebilir ya da yeni blok ekleyebilirsin.</p></div>'+
- '<div class="g2">'+['1','2','3','4','5','6','7'].map(k=>{const bl=(S.plan.days[k]||[]).slice().sort((a,b)=>a.time<b.time?-1:1);const d=addD(ws,+k-1);const tot=bl.reduce((s,b)=>s+num(b.dk),0);
+ '<div class="g2">'+['1','2','3','4','5','6','7'].filter(k=>!preStart(S.planKey,k)).map(k=>{const bl=(S.plan.days[k]||[]).slice().sort((a,b)=>a.time<b.time?-1:1);const d=addD(ws,+k-1);const tot=bl.reduce((s,b)=>s+num(b.dk),0);
   return '<div class="card"'+(k===today?' style="border:2px solid var(--hl)"':'')+'><div class="ch"><h3>'+GUN[d.getDay()]+' <span class="mut sm">'+d.getDate()+' '+AY[d.getMonth()]+'</span></h3><span class="sm mut">'+fmtDk(tot)+'</span></div>'+(bl.length?bl.map(b=>blockRow(b,k,false)).join(''):'<div class="empty">Boş gün</div>')+'<div style="margin-top:8px"><button class="btn sm" data-a="padd" data-v="'+k+'">Blok ekle</button></div></div>'}).join('')+'</div></div>'
 };
 V.panel=(ctx,c)=>{
@@ -426,17 +432,18 @@ V.panel=(ctx,c)=>{
  const days=[];for(let i=13;i>=0;i--){const d=addD(new Date(),-i);days.push({d,o:M[dk(d)]})}
  const mx=Math.max(c.gDk,...days.map(x=>x.o?x.o.dk:0));
  const al=[];const sinceLast=last?dayDiff(new Date(last),new Date()):null;
- if(sinceLast===null)al.push('Henüz hiç çalışma kaydı girilmemiş.');else if(sinceLast>=2)al.push(sinceLast+' gündür kayıt yok.');
+ const pre=!!pStart()&&dk()<pStart();if(pre)al.push('Program '+(()=>{const d=pd(pStart());return d.getDate()+' '+AY[d.getMonth()]+' '+GUN[d.getDay()]})()+' başlıyor.');
+ if(pre){}else if(sinceLast===null)al.push('Henüz hiç çalışma kaydı girilmemiş.');else if(sinceLast>=2)al.push(sinceLast+' gündür kayıt yok.');
  if(lw.dk>0&&tw.dk<lw.dk*.5&&new Date().getDay()!==1)al.push('Bu hafta geçen haftanın yarısından az çalışmış ('+fmtDk(tw.dk)+' / '+fmtDk(lw.dk)+').');
  const m=accFor(['mat','geo'],14);if(m.att>=30&&m.acc<.6)al.push('Son 14 günde matematik doğruluğu %'+Math.round(m.acc*100)+'.');
  const late=S.tasks.filter(t=>!t.done&&t.due&&t.due<dk()).length;if(late)al.push(late+' görevin son günü geçti.');
  const un=unread();if(un)al.unshift((c.ad||'Kardeşin')+' sana '+un+' mesaj yazdı.');
- const lastEx=S.exams.reduce((m2,e)=>e.date>m2?e.date:m2,'');if(!lastEx||dayDiff(pd(lastEx),new Date())>9)al.push('Son 10 günde deneme girilmemiş; perşembe denemesini girmesini hatırlat.');
+ const lastEx=S.exams.reduce((m2,e)=>e.date>m2?e.date:m2,'');if(!(pStart()&&dayDiff(pd(pStart()),new Date())<7)&&(!lastEx||dayDiff(pd(lastEx),new Date())>9))al.push('Son 10 günde deneme girilmemiş; perşembe denemesini girmesini hatırlat.');
  const byD={};for(const l of S.logs)if(l.date>=dk(ws)){byD[l.ders]=(byD[l.ders]||0)+num(l.dk)}
  const bdl=Object.entries(byD).sort((a,b)=>b[1]-a[1]);const bmx=Math.max(1,...bdl.map(x=>x[1]));
  const delta=(a,b)=>b?'<span class="sm '+(a>=b?'up':'dn')+'">'+(a>=b?'+':'')+pct(a-b,b)+'% geçen haftaya göre</span>':'<span class="sm mut">geçen hafta kayıt yok</span>';
  return '<section class="band hero" style="grid-template-columns:minmax(0,1fr)"><div class="ch"><h1>'+esc(name)+' bu hafta</h1><div class="btns" style="align-items:center"><span class="mut">Son kayıt: '+lastTxt+'</span><button class="btn sm" data-a="report">Haftalık özeti kopyala</button></div></div>'+
- '<div class="kv"><div><span class="d">Çalışma süresi</span><span class="num tn">'+fmtDk(tw.dk)+'</span>'+delta(tw.dk,lw.dk)+'</div><div><span class="d">Çözülen soru</span><span class="num tn">'+tw.soru+'</span>'+delta(tw.soru,lw.soru)+'</div><div><span class="d">Doğruluk</span><span class="num tn">'+(tw.d+tw.y?'%'+pct(tw.d,tw.d+tw.y):'–')+'</span><span class="sm mut">'+tw.act+' gün çalıştı</span></div><div><span class="d">Program</span><span class="num tn">%'+pct(st.done,st.n)+'</span><span class="sm mut">'+st.done+'/'+st.n+' blok'+(S.prevPlan?' · geçen hafta %'+pct(planStats(S.prevPlan).done,planStats(S.prevPlan).n):'')+'</span></div><div><span class="d">Seri</span><span class="num tn">'+ctx.st+' gün</span><span class="sm mut">TYT\'ye '+dayDiff(new Date(),TYT_DATE)+' gün</span></div></div></section>'+
+ '<div class="kv"><div><span class="d">Çalışma süresi</span><span class="num tn">'+fmtDk(tw.dk)+'</span>'+delta(tw.dk,lw.dk)+'</div><div><span class="d">Çözülen soru</span><span class="num tn">'+tw.soru+'</span>'+delta(tw.soru,lw.soru)+'</div><div><span class="d">Doğruluk</span><span class="num tn">'+(tw.d+tw.y?'%'+pct(tw.d,tw.d+tw.y):'–')+'</span><span class="sm mut">'+tw.act+' gün çalıştı</span></div><div><span class="d">Program</span><span class="num tn">%'+pct(st.done,st.n)+'</span><span class="sm mut">'+st.done+'/'+st.n+' blok'+(S.prevPlan&&planStats(S.prevPlan,S.prevKey).n?' · geçen hafta %'+pct(planStats(S.prevPlan,S.prevKey).done,planStats(S.prevPlan,S.prevKey).n):'')+'</span></div><div><span class="d">Seri</span><span class="num tn">'+ctx.st+' gün</span><span class="sm mut">TYT\'ye '+dayDiff(new Date(),TYT_DATE)+' gün</span></div></div></section>'+
  '<div class="wrap"><div class="g2"><div class="card"><div class="ch"><h3>Son 14 gün</h3><span class="sm mut">dakika; koyu = bugün</span></div><div class="cols">'+days.map(x=>{const v=x.o?x.o.dk:0;const isT=dk(x.d)===dk();return '<div title="'+fmtD(dk(x.d))+': '+fmtDk(v)+(x.o?', '+x.o.soru+' soru':'')+'"><i class="'+(isT?'t':v?'':'z')+'" style="height:'+(v?Math.max(3,v/mx*100):3)+'%"></i><span>'+'PSÇPCCP'[(x.d.getDay()+6)%7]+'</span></div>'}).join('')+'</div><p class="sm mut" style="margin-top:8px">Günlük hedef '+fmtDk(c.gDk)+' · boş çubuk: kayıt yok</p></div>'+
  '<div class="card"><h3>Dikkat edilecekler</h3>'+(al.length?al.map(a=>'<div class="li"><span class="tag w">!</span><div class="tx">'+esc(a)+'</div></div>').join(''):'<p>Her şey yolunda görünüyor.</p>')+'<div class="btns" style="margin-top:10px"><button class="btn pri" data-a="newtask" data-v="abi">Görev ver</button><button class="btn" data-a="note">'+(c.not?'Notu değiştir':'Not bırak')+'</button></div></div>'+
  '<div class="card"><div class="ch"><h3>Mesajlar'+(unread()?' <span class="tag w">'+unread()+' yeni</span>':'')+'</h3><button class="btn sm'+(unread()?' pri':'')+'" data-a="go" data-v="mesaj">'+(unread()?'Oku ve cevapla':'Aç')+'</button></div>'+(()=>{const l=msgsSorted().slice(-3);const lm=lastMood();return (lm?'<p class="sm" style="margin-bottom:6px">Son ruh hali: <span class="tag hl">'+esc(lm.mood)+'</span> <span class="mut">'+ago(lm.ts)+'</span></p>':'')+(l.length?l.map(m=>'<div class="li"><div class="tx"><span class="sm mut">'+(m.from==='abi'?'Sen':esc(c.ad||'Kardeşin'))+' · '+ago(m.ts)+'</span><br>'+esc((m.text||m.mood||'').slice(0,140))+'</div></div>').join(''):'<div class="empty">Henüz mesaj yok. Kardeşin yazınca burada görünür.</div>')})()+'</div>'+
@@ -505,6 +512,7 @@ function settingsSheet(){
  '<div class="fr"><label class="f">Başlangıç TYT neti<input id="s-mev" name="mevcut" type="number" min="0" max="120" value="'+esc(c.mevcut)+'"></label><label class="f">TYT hedef net<input id="s-hed" name="hedef" type="number" min="0" max="120" value="'+esc(c.hedef)+'"></label><label class="f">AYT hedef net<input id="s-heda" name="hedefA" type="number" min="0" max="80" value="'+esc(c.hedefA)+'"></label></div>'+
  '<div><b>TYT ders hedefleri (net)</b><div class="fr" style="margin-top:6px">'+SEC.TYT.map(s=>'<label class="f">'+esc(s.n)+' / '+s.q+'<input id="s-h-'+s.k+'" name="h_'+s.k+'" type="number" min="0" max="'+s.q+'" step="0.25" value="'+esc(c.hd[s.k])+'"></label>').join('')+'</div><p class="sm mut" style="margin-top:6px">Sözel öğrenci için 80 net örneği: Türkçe 32, Sosyal 15, Matematik 25, Fen 8.</p></div>'+
  '<label class="f" style="display:flex;gap:10px;align-items:center;font-weight:600"><input id="s-fen" name="fenOff" type="checkbox" style="width:24px;min-height:24px"'+(c.fenOff!==false?' checked':'')+'> TYT Fen\'i şimdilik programa koyma (matematiğe ağırlık ver)</label>'+
+ '<label class="f">Program başlangıç tarihi<input id="s-ps" name="planStart" type="date" value="'+esc(c.planStart||'')+'"></label>'+
  '<div class="fr"><label class="f">Günlük soru hedefi<input id="s-gs" name="gSoru" type="number" min="0" max="1000" value="'+esc(c.gSoru)+'"></label><label class="f">Günlük süre hedefi (dk)<input id="s-gd" name="gDk" type="number" min="0" max="900" value="'+esc(c.gDk)+'"></label></div>'+
  '<div class="btns"><button class="btn pri" type="submit">Kaydet</button></div></form>'+
  (BE.hasAuth||NATIVE?'<div class="card" style="margin-top:18px"><h3>Hesap</h3>'+(BE.hasAuth?'<p class="sm">Giriş yapılan hesap: <b>'+esc(S.user)+'</b></p>':'')+(NATIVE?'<label class="f" style="display:flex;gap:10px;align-items:center;margin-top:10px"><input id="s-notif" type="checkbox" style="width:24px;min-height:24px" data-a="notif"'+(LS.g('notif',true)?' checked':'')+'> Günlük hatırlatma bildirimleri (17.25, 21.45; hafta sonu 09.45)</label>':'')+''+(BE.hasAuth?'<div class="btns" style="margin-top:10px">'+(canInstall()?'<button class="btn" data-a="install">Telefona yükle</button>':'')+'<button class="btn del" data-a="logout">Çıkış yap</button></div>':'')+'</div>':'')+
@@ -614,7 +622,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;const
  else if(f.dataset.f==='set'){
   const m=g('mode');if(m&&m!==UI.mode){UI.mode=m;LS.s('mode',m);history.replaceState(null,'','#'+NAV[m][0][0]);pickView()}
   const hd={};for(const s of SEC.TYT)hd[s.k]=num(g('h_'+s.k));
-  const fo=fd.get('fenOff')==='on';const fenCh=fo!==(cfg().fenOff!==false);saveSettings({setup:true,fenOff:fo,ad:g('ad'),mevcut:num(g('mevcut')),hedef:num(g('hedef')),hedefA:num(g('hedefA')),hd,gSoru:num(g('gSoru')),gDk:num(g('gDk'))});closeSheet();if(fenCh&&S.plan&&Object.keys(S.plan.done||{}).length)toast('Fen ayarı değişti. Bu haftanın programına yansıması için Program\'dan “Yeniden oluştur”a dokun.');else toast('Ayarlar kaydedildi')}
+  const fo=fd.get('fenOff')==='on';const fenCh=fo!==(cfg().fenOff!==false);saveSettings({setup:true,fenOff:fo,planStart:g('planStart'),ad:g('ad'),mevcut:num(g('mevcut')),hedef:num(g('hedef')),hedefA:num(g('hedefA')),hd,gSoru:num(g('gSoru')),gDk:num(g('gDk'))});closeSheet();if(fenCh&&S.plan&&Object.keys(S.plan.done||{}).length)toast('Fen ayarı değişti. Bu haftanın programına yansıması için Program\'dan “Yeniden oluştur”a dokun.');else toast('Ayarlar kaydedildi')}
 });
 
 render();
