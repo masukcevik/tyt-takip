@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "build": "node build.mjs",
-    "sync": "node build.mjs && npx cap sync android"
+    "build": "node build.mjs app",
+    "sync": "node build.mjs && npx cap sync android",
+    "artifact": "node build.mjs artifact"
   },
   "keywords": [],
   "author": "",
