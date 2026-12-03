@@ -1,0 +1,14 @@
+{
+  "appId": "com.masuk.tyttakip",
+  "appName": "TYT Takip",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#13693f"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#13693f",
+      "smallIcon": "ic_stat_notify"
+    }
+  }
+}

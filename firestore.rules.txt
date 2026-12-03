@@ -1,0 +1,8 @@
+// Bu bloğu Firestore > Rules ekranındaki MEVCUT kuralların İÇİNE ekle.
+// "match /databases/{database}/documents {" satırının hemen altına yapıştır;
+// var olan diğer match bloklarına dokunma.
+
+    match /tytTakip/{belge=**} {
+      allow read, write: if request.auth != null
+        && request.auth.token.email in ['ABI_EPOSTA@ornek.com', 'KARDES_EPOSTA@ornek.com'];
+    }
