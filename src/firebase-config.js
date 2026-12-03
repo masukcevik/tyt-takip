@@ -1,10 +1,9 @@
-// Firebase konsolu > Proje ayarları > Genel > "Uygulamalarınız" > Web uygulaması > SDK kurulumu ve yapılandırması
-// Oradaki firebaseConfig nesnesinin içini aşağıya yapıştır. Bu bilgiler gizli değildir; verileri Firestore kuralları korur.
+// Firebase web yapılandırması (gizli değildir; verileri Firestore kuralları korur).
 export const firebaseConfig = {
-  apiKey: "BURAYA_API_KEY",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyDEMLJcXOfq3_N3lU0EefVc4hd2YTzWx7o",
+  authDomain: "tyt-takip-20126.firebaseapp.com",
+  projectId: "tyt-takip-20126",
+  storageBucket: "tyt-takip-20126.firebasestorage.app",
+  messagingSenderId: "373017626056",
+  appId: "1:373017626056:web:8f359d4925e7f287472cfd"
 };
